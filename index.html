@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>식빵이 토리와 가위바위보</title>
+<meta name="description" content="카메라에 손을 보여 주면 식빵이 토리와 가위바위보를 할 수 있어요. 설치 없이 바로 열려요.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: #2b1a10; color: #fff; font-family: system-ui, "Noto Sans KR", sans-serif; word-break: keep-all; }
+  video, canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  video { object-fit: cover; transform: scaleX(-1); }
+  canvas { pointer-events: none; }
+  #intro { position: fixed; inset: 0; z-index: 5; overflow: auto; background: #ffd98a; color: #3b2314; text-align: center; }
+  #intro > div { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 24px 24px max(40px, 7vh); }
+  h1 { margin: 0; font-size: clamp(30px, 8.4vw, 44px); line-height: 1.2; letter-spacing: -1.5px; font-weight: 900; text-wrap: balance; }
+  p { margin: 0; line-height: 1.6; text-wrap: balance; }
+  small { font-size: 14px; line-height: 1.6; }
+  a { color: inherit; font-weight: 700; }
+  button { border: 0; border-radius: 14px; padding: 16px 26px; font: inherit; font-weight: 800; font-size: 18px; line-height: 1; background: #e5483b; color: #fff; cursor: pointer; }
+  button:focus-visible { outline: 4px solid #2b4c7e; outline-offset: 3px; }
+  button[disabled] { opacity: .65; cursor: default; }
+  #score { position: fixed; z-index: 3; top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: stretch; }
+  .side { padding: 9px 14px; border-radius: 12px; background: #3b2314; font-weight: 800; font-size: 16px; line-height: 24px; }
+  .side b { margin-left: 6px; color: #ffd23f; font-size: 20px; vertical-align: -1px; font-variant-numeric: tabular-nums; }
+  #call { position: fixed; z-index: 3; left: 12px; right: 12px; top: 17%; text-align: center; }
+  #big { font-size: clamp(46px, 15vw, 104px); font-weight: 900; letter-spacing: -3px; line-height: 1.05; -webkit-text-stroke: 12px #3b2314; paint-order: stroke fill; }
+  #sub { display: inline-block; margin-top: 12px; padding: 9px 16px; border-radius: 12px; background: #3b2314; font-weight: 700; font-size: 17px; line-height: 1.45; text-wrap: balance; }
+  #sub:empty { display: none; }
+  #bar { position: fixed; z-index: 4; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: center; }
+  #off { background: #fff6e2; color: #3b2314; }
+  [hidden] { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs"
+} }
+</script>
+</head>
+<body>
+<video id="cam" playsinline muted></video>
+<canvas id="dots"></canvas>
+<canvas id="stage" style="z-index:2"></canvas>
+
+<div id="score" hidden>
+  <div class="side">나<b id="meScore">0</b></div>
+  <div class="side" id="now">손을 보여 주세요</div>
+  <div class="side">토리<b id="toriScore">0</b></div>
+</div>
+<div id="call" role="status" hidden><div id="big"></div><div id="sub"></div></div>
+<div id="bar" hidden><button id="play">시작</button><button id="off">카메라 끄기</button></div>
+
+<div id="intro"><div>
+  <h1>토리랑<br>가위바위보 할래요?</h1>
+  <p>카메라에 손을 보여 주면 토리가 알아봐요.<br>먼저 3번 이기면 승리!</p>
+  <button id="start">카메라 켜기</button>
+  <p id="msg" role="alert"></p>
+  <small>카메라 영상은 이 기기 안에서만 쓰고 저장하지 않아요.<br>손 인식 도구(MediaPipe)가 사용 통계를 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글</a>에 보낼 수 있어요.<br>처음 열 때는 데이터를 받으니 와이파이를 권해요.</small>
+</div></div>
+
+<script>
+// 도구를 하나라도 못 받으면 버튼이 조용히 멈추지 않게 알려 준다
+function loadFailed() {
+  document.getElementById("msg").textContent = "필요한 파일을 받지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.";
+  document.getElementById("start").disabled = true;
+}
+</script>
+<script type="module" onerror="loadFailed()">
+import * as THREE from "three";
+import { GestureRecognizer } from "tasks-vision";
+import { makeTori, addLights } from "./tori.js";
+import { readHand, judge } from "./hand.js";
+
+const $ = (id) => document.getElementById(id);
+const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+const KO = { rock: "바위", scissors: "가위", paper: "보" };
+const ICON = { rock: "✊", scissors: "✌️", paper: "🖐️" };
+const GOAL = 3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => performance.now() / 1000;
+
+/* ---------- 토리 무대 ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas: $("stage"), alpha: true, antialias: true });
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 50);
+addLights(scene);
+const tori = makeTori();
+const stand = new THREE.Group();
+stand.add(tori.root);
+scene.add(stand);
+
+function layout() {
+  const w = innerWidth, h = innerHeight, intro = !$("intro").hidden;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  $("dots").width = w; $("dots").height = h;
+  // 화면에 보이는 높이(세로 2.5칸)를 정하고, 좁으면 폭에 맞춘다. 토리는 키가 약 1칸.
+  const tall = Math.max(2.5, 1.45 / (w / h));
+  camera.aspect = w / h;
+  camera.position.z = tall / 2 / Math.tan(Math.PI / 18);
+  camera.updateProjectionMatrix();
+  const bottom = 84 / h * tall; // 아래 버튼 자리
+  stand.position.set(-0.2, intro ? tall * 0.06 : -tall / 2 + bottom, 0);
+  $("stage").style.zIndex = intro ? 6 : 2;
+}
+addEventListener("resize", layout);
+layout();
+
+/* ---------- 손 읽기 ---------- */
+let recognizer, stream, hand = null, seen = 0, lastRead = 0;
+const cam = $("cam"), dots = $("dots").getContext("2d");
+
+async function loadRecognizer() {
+  const make = (delegate) => GestureRecognizer.createFromOptions(
+    { wasmLoaderPath: CDN + "/vision_wasm_internal.js", wasmBinaryPath: CDN + "/vision_wasm_internal.wasm" },
+    { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numHands: 1 },
+  );
+  try { return await make("GPU"); } catch { return make("CPU"); }
+}
+
+function look() {
+  const ms = performance.now();
+  if (!recognizer || cam.readyState < 2 || ms - lastRead < 60) return;
+  lastRead = ms;
+  const result = recognizer.recognizeForVideo(cam, ms);
+  hand = readHand(result);
+  seen++;
+  $("now").textContent = KO[hand] ? `${ICON[hand]} ${KO[hand]}` : hand ? "모르는 모양" : "손을 보여 주세요";
+  drawDots(result.landmarks[0]);
+}
+
+function drawDots(p) {
+  const w = innerWidth, h = innerHeight;
+  dots.clearRect(0, 0, w, h);
+  if (!p) return;
+  const s = Math.max(w / cam.videoWidth, h / cam.videoHeight);
+  const at = (q) => [w / 2 - (q.x - 0.5) * cam.videoWidth * s, h / 2 + (q.y - 0.5) * cam.videoHeight * s];
+  dots.strokeStyle = "#ffd23f"; dots.fillStyle = "#e5483b"; dots.lineWidth = 4; dots.lineCap = "round";
+  dots.beginPath();
+  for (const { start, end } of GestureRecognizer.HAND_CONNECTIONS) { dots.moveTo(...at(p[start])); dots.lineTo(...at(p[end])); }
+  dots.stroke();
+  for (const q of p) { dots.beginPath(); dots.arc(...at(q), 6, 0, 7); dots.fill(); }
+}
+
+/* ---------- 한 판 ---------- */
+let state = "idle", me = 0, bot = 0, game = 0;
+const say = (big, sub = "") => { $("big").textContent = big; $("sub").textContent = sub; };
+const setState = (s) => { state = s; document.body.dataset.state = s; };
+
+// "보!" 다음에 같은 모양이 3번 이어서 보이면 확정. 2초 동안 못 읽으면 null
+async function catchHand(alive) {
+  const until = now() + 2;
+  let last = null, same = 0, mark = seen;
+  while (now() < until && alive()) {
+    await sleep(20);
+    if (seen === mark) continue;
+    mark = seen;
+    if (KO[hand]) { same = hand === last ? same + 1 : 1; last = hand; } else { same = 0; last = null; }
+    if (same >= 3) return hand;
+  }
+  return null;
+}
+
+async function match() {
+  const id = ++game, alive = () => id === game; // 카메라를 끄면 진행 중이던 판은 그만둔다
+  setState("round");
+  me = bot = 0;
+  $("play").hidden = true;
+  while (me < GOAL && bot < GOAL) {
+    $("meScore").textContent = me; $("toriScore").textContent = bot;
+    // 토리는 내 손을 보기 전에 먼저 고른다
+    const pick = ["rock", "scissors", "paper"][crypto.getRandomValues(new Uint8Array(1))[0] % 3];
+    tori.setHand("rock"); tori.setMood("shake", now());
+    for (const word of ["가위", "바위", "보!"]) { say(word); await sleep(word === "보!" ? 250 : 650); if (!alive()) return; }
+    const mine = await catchHand(alive);
+    if (!alive()) return;
+    if (!mine) {
+      tori.setMood("ready", now());
+      say("다시!", "손 전체가 화면에 보이게 들어 주세요");
+      await sleep(1700);
+      if (!alive()) return;
+      continue;
+    }
+    // 가위를 낼 때 절반은 엄지와 검지로 내는 한국식 가위
+    tori.setHand(pick === "scissors" && Math.random() < 0.5 ? "scissorsKo" : pick);
+    const r = judge(mine, pick);
+    me += r === 1; bot += r === -1;
+    $("meScore").textContent = me; $("toriScore").textContent = bot;
+    tori.setMood(r === 1 ? "lose" : r === -1 ? "win" : "show", now());
+    document.body.dataset.last = `${mine}-${pick}-${r}`;
+    say(r === 1 ? "이겼다!" : r === -1 ? "졌다…" : "비겼다", `나 ${KO[mine]} · 토리 ${KO[pick]}`);
+    await sleep(2100);
+    if (!alive()) return;
+  }
+  setState("over");
+  tori.setHand("paper"); tori.setMood(me > bot ? "hello" : "win", now());
+  say(me > bot ? "승리!" : "토리 승리!", `${me} 대 ${bot}`);
+  $("play").textContent = "한 판 더"; $("play").hidden = false;
+}
+
+/* ---------- 켜고 끄기 ---------- */
+function frame() {
+  const t = now();
+  look();
+  tori.update(t);
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(frame);
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  $("msg").textContent = "준비하고 있어요…";
+  try {
+    if (!navigator.mediaDevices) throw new DOMException("", "Insecure");
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+  } catch (e) {
+    $("msg").textContent = {
+      NotAllowedError: "카메라 권한이 꺼져 있어요. 브라우저 설정에서 카메라를 허용하고 다시 눌러 주세요.",
+      NotFoundError: "카메라를 찾지 못했어요. 카메라가 있는 기기에서 열어 주세요.",
+      NotReadableError: "다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 눌러 주세요.",
+    }[e.name] || "카메라를 켜지 못했어요. 크롬이나 사파리에서 https 주소로 열어 주세요.";
+    $("start").disabled = false;
+    return;
+  }
+  try {
+    cam.srcObject = stream;
+    await cam.play();
+    recognizer ||= await loadRecognizer();
+  } catch {
+    stop();
+    $("msg").textContent = "손 인식 도구를 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+    return;
+  }
+  $("msg").textContent = "";
+  $("intro").hidden = true;
+  for (const id of ["score", "call", "bar"]) $(id).hidden = false;
+  $("play").textContent = "시작"; $("play").hidden = false;
+  me = bot = 0; $("meScore").textContent = $("toriScore").textContent = 0;
+  layout();
+  setState("ready");
+  tori.setHand("paper"); tori.setMood("hello", now());
+  say("", "손을 잘 알아보면 시작을 누르세요");
+};
+
+function stop() {
+  game++;
+  stream?.getTracks().forEach((t) => t.stop());
+  cam.srcObject = null;
+  hand = null;
+  dots.clearRect(0, 0, innerWidth, innerHeight);
+  setState("idle");
+  $("intro").hidden = false;
+  for (const id of ["score", "call", "bar"]) $(id).hidden = true;
+  $("start").disabled = false;
+  tori.setHand("paper"); tori.setMood("hello", now());
+  layout();
+}
+$("off").onclick = stop;
+$("play").onclick = match;
+</script>
+</body>
+</html>
