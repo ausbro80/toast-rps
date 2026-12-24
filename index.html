@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>식빵이 토리와 가위바위보</title>
-<meta name="description" content="카메라에 손을 보여 주면 식빵이 토리와 가위바위보를 할 수 있어요. 설치 없이 바로 열려요.">
+<title>식빵이 테리와 가위바위보</title>
+<meta name="description" content="카메라에 손을 보여 주면 식빵이 테리와 가위바위보를 할 수 있어요. 설치 없이 바로 열려요.">
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -49,14 +49,14 @@
 <div id="score" hidden>
   <div class="side">나<b id="meScore">0</b></div>
   <div class="side" id="now">손을 보여 주세요</div>
-  <div class="side">토리<b id="toriScore">0</b></div>
+  <div class="side">테리<b id="toriScore">0</b></div>
 </div>
 <div id="call" role="status" hidden><div id="big"></div><div id="sub"></div></div>
 <div id="bar" hidden><button id="play">시작</button><button id="off">카메라 끄기</button></div>
 
 <div id="intro"><div>
-  <h1>토리랑<br>가위바위보 할래요?</h1>
-  <p>카메라에 손을 보여 주면 토리가 알아봐요.<br>먼저 3번 이기면 승리!</p>
+  <h1>테리랑<br>가위바위보 할래요?</h1>
+  <p>카메라에 손을 보여 주면 테리가 알아봐요.<br>먼저 3번 이기면 승리!</p>
   <button id="start">카메라 켜기</button>
   <p id="msg" role="alert"></p>
   <small>카메라 영상은 이 기기 안에서만 쓰고 저장하지 않아요.<br>손 인식 도구(MediaPipe)가 사용 통계를 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글</a>에 보낼 수 있어요.<br>처음 열 때는 데이터를 받으니 와이파이를 권해요.</small>
@@ -84,7 +84,7 @@ const GOAL = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now() / 1000;
 
-/* ---------- 토리 무대 ---------- */
+/* ---------- 테리 무대 ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $("stage"), alpha: true, antialias: true });
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 50);
@@ -99,7 +99,7 @@ function layout() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   $("dots").width = w; $("dots").height = h;
-  // 화면에 보이는 높이(세로 2.5칸)를 정하고, 좁으면 폭에 맞춘다. 토리는 키가 약 1칸.
+  // 화면에 보이는 높이(세로 2.5칸)를 정하고, 좁으면 폭에 맞춘다. 테리는 키가 약 1칸.
   const tall = Math.max(2.5, 1.45 / (w / h));
   camera.aspect = w / h;
   camera.position.z = tall / 2 / Math.tan(Math.PI / 18);
@@ -173,7 +173,7 @@ async function match() {
   $("play").hidden = true;
   while (me < GOAL && bot < GOAL) {
     $("meScore").textContent = me; $("toriScore").textContent = bot;
-    // 토리는 내 손을 보기 전에 먼저 고른다
+    // 테리는 내 손을 보기 전에 먼저 고른다
     const pick = ["rock", "scissors", "paper"][crypto.getRandomValues(new Uint8Array(1))[0] % 3];
     tori.setHand("rock"); tori.setMood("shake", now());
     for (const word of ["가위", "바위", "보!"]) { say(word); await sleep(word === "보!" ? 250 : 650); if (!alive()) return; }
@@ -193,13 +193,13 @@ async function match() {
     $("meScore").textContent = me; $("toriScore").textContent = bot;
     tori.setMood(r === 1 ? "lose" : r === -1 ? "win" : "show", now());
     document.body.dataset.last = `${mine}-${pick}-${r}`;
-    say(r === 1 ? "이겼다!" : r === -1 ? "졌다…" : "비겼다", `나 ${KO[mine]} · 토리 ${KO[pick]}`);
+    say(r === 1 ? "이겼다!" : r === -1 ? "졌다…" : "비겼다", `나 ${KO[mine]} · 테리 ${KO[pick]}`);
     await sleep(2100);
     if (!alive()) return;
   }
   setState("over");
   tori.setHand("paper"); tori.setMood(me > bot ? "hello" : "win", now());
-  say(me > bot ? "승리!" : "토리 승리!", `${me} 대 ${bot}`);
+  say(me > bot ? "승리!" : "테리 승리!", `${me} 대 ${bot}`);
   $("play").textContent = "한 판 더"; $("play").hidden = false;
 }
 

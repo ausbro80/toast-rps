@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-// 식빵 캐릭터 "토리". 3D 모델 파일 없이 도형만 쌓아서 만든다. 키는 약 1, 발바닥이 y=0.
+// 식빵 캐릭터 "테리". 3D 모델 파일 없이 도형만 쌓아서 만든다. 키는 약 1, 발바닥이 y=0.
 export function makeTori() {
   const mat = (color, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
   const add = (parent, geo, m, x, y, z) => {
@@ -102,7 +102,7 @@ export function makeTori() {
   return {
     root,
     setHand,
-    // hello 인사, ready 준비, shake 가위바위보 흔들기, show 내밀기, win 토리 승, lose 토리 패
+    // hello 인사, ready 준비, shake 가위바위보 흔들기, show 내밀기, win 테리 승, lose 테리 패
     setMood(m, t) { if (m !== mood) { mood = m; since = t; } },
     update(t) {
       const dt = t - since;
