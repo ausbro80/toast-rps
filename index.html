@@ -6,6 +6,16 @@
 <link rel="icon" href="data:,">
 <title>식빵이 테리와 가위바위보</title>
 <meta name="description" content="카메라에 손을 보여 주면 식빵이 테리와 가위바위보를 할 수 있어요. 설치 없이 바로 열려요.">
+<link rel="canonical" href="https://ausbro80.github.io/toast-rps/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ausbro80.github.io/toast-rps/">
+<meta property="og:title" content="테리랑 가위바위보 할래?">
+<meta property="og:description" content="카메라에 손을 내밀면 식빵이 알아봐요. 먼저 3번 이기면 승리!">
+<meta property="og:image" content="https://ausbro80.github.io/toast-rps/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -22,6 +32,15 @@
   button { border: 0; border-radius: 14px; padding: 16px 26px; font: inherit; font-weight: 800; font-size: 18px; line-height: 1; background: #e5483b; color: #fff; cursor: pointer; }
   button:focus-visible { outline: 4px solid #2b4c7e; outline-offset: 3px; }
   button[disabled] { opacity: .65; cursor: default; }
+  #inapp { width: 100%; max-width: 360px; padding: 16px; border-radius: 14px; background: #fff6e2; }
+  .inapp > div { gap: 10px !important; padding: 16px 20px 20px !important; }
+  .inapp h1 { font-size: 26px; }
+  .inapp > div > p:not([role]) { display: none; }
+  .inapp #inapp { padding: 14px 12px; }
+  .inapp small { font-size: 12px; }
+  #inapp div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0; }
+  #inapp button { padding: 12px 14px; font-size: 16px; }
+  #copy, .second { background: #3b2314 !important; }
   #score { position: fixed; z-index: 3; top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: stretch; }
   .side { padding: 9px 14px; border-radius: 12px; background: #3b2314; font-weight: 800; font-size: 16px; line-height: 24px; }
   .side b { margin-left: 6px; color: #ffd23f; font-size: 20px; vertical-align: -1px; font-variant-numeric: tabular-nums; }
@@ -57,6 +76,11 @@
 <div id="intro"><div>
   <h1>테리랑<br>가위바위보 할래요?</h1>
   <p>카메라에 손을 보여 주면 테리가 알아봐요.<br>먼저 3번 이기면 승리!</p>
+  <div id="inapp" hidden>
+    <b id="inappTitle"></b>
+    <div><button id="outside">바깥 브라우저로 열기</button><button id="copy">주소 복사</button></div>
+    <small id="inappHow"></small>
+  </div>
   <button id="start">카메라 켜기</button>
   <p id="msg" role="alert"></p>
   <small>카메라 영상은 이 기기 안에서만 쓰고 저장하지 않아요.<br>손 인식 도구(MediaPipe)가 사용 통계를 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글</a>에 보낼 수 있어요.<br>처음 열 때는 데이터를 받으니 와이파이를 권해요.</small>
@@ -84,6 +108,10 @@ const GOAL = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now() / 1000;
 
+// 카카오톡 같은 앱 안의 브라우저인지
+const APPS = { 카카오톡: /KAKAOTALK/i, 인스타그램: /Instagram/i, 페이스북: /FBAN|FBAV/i, 라인: /\bLine\//i, 네이버: /NAVER\(inapp/i };
+const app = Object.keys(APPS).find((k) => APPS[k].test(navigator.userAgent));
+
 /* ---------- 테리 무대 ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $("stage"), alpha: true, antialias: true });
 const scene = new THREE.Scene();
@@ -106,6 +134,16 @@ function layout() {
   camera.updateProjectionMatrix();
   const bottom = 84 / h * tall; // 아래 버튼 자리
   stand.position.set(-0.2, intro ? tall * 0.06 : -tall / 2 + bottom, 0);
+  stand.scale.setScalar(1);
+  stand.visible = true;
+  if (intro && app) {
+    // 안내 상자가 있으면 글자 위에 남는 자리만큼만 테리를 줄이고, 자리가 없으면 숨긴다
+    const room = document.querySelector("h1").getBoundingClientRect().top + $("intro").scrollTop;
+    const size = Math.min(1, (room - 20) / h * tall / 1.25);
+    stand.visible = room > 110;
+    stand.scale.setScalar(Math.max(size, 0.01));
+    stand.position.set(-0.2 * size, tall / 2 - (room - 8) / h * tall, 0);
+  }
   $("stage").style.zIndex = intro ? 6 : 2;
 }
 addEventListener("resize", layout);
@@ -201,6 +239,26 @@ async function match() {
   tori.setHand("paper"); tori.setMood(me > bot ? "hello" : "win", now());
   say(me > bot ? "승리!" : "테리 승리!", `${me} 대 ${bot}`);
   $("play").textContent = "한 판 더"; $("play").hidden = false;
+}
+
+/* ---------- 카카오톡 같은 앱 안에서 열었을 때 ---------- */
+if (app) {
+  const url = location.origin + location.pathname;
+  $("inapp").hidden = false;
+  $("inappTitle").innerHTML = `${app} 안에서는<br>카메라가 안 켜질 수 있어요`;
+  $("inappHow").textContent = "안 되면 주소를 복사해 크롬이나 사파리에 붙여 넣으세요.";
+  $("start").classList.add("second");
+  $("start").textContent = "그냥 여기서 하기";
+  $("intro").classList.add("inapp");
+  // 바깥 브라우저로 보내는 주소는 카카오톡만 알려져 있다. 공식 기능이 아니라서 위 안내를 함께 둔다.
+  $("outside").hidden = app !== "카카오톡";
+  document.fonts.ready.then(layout);
+  layout();
+  $("outside").onclick = () => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(url); };
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(url); $("copy").textContent = "복사했어요"; }
+    catch { prompt("이 주소를 복사하세요", url); }
+  };
 }
 
 /* ---------- 켜고 끄기 ---------- */
